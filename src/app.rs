@@ -2620,7 +2620,11 @@ impl XxsshgApp {
         // Quick Connect dialog
         if self.quick.is_some() {
             let mut open = self.quick_open;
-            let connect = false;
+            // NB: the dialog closure below must assign THESE locals (mutable
+            // capture) — shadowing them inside the closure silently drops the
+            // button/Enter result (quick-connect was dead for months because a
+            // "silence warnings" commit removed `mut` instead of the shadow).
+            let mut connect = false;
             let mut cancel = false;
             let lang = dlg_lang;
             let win = egui::Window::new(tr(lang, "qc_title"))
@@ -2660,7 +2664,9 @@ impl XxsshgApp {
                         submit_on_enter |= r.lost_focus() && enter;
                         ui.end_row();
                     });
-                let mut connect = connect || submit_on_enter;
+                if submit_on_enter {
+                    connect = true;
+                }
                 if let Some(err) = &qc.error {
                     ui.colored_label(egui::Color32::LIGHT_RED, err);
                 }
