@@ -25,6 +25,28 @@ mesh add 便宜），度量变化时清空。正常字号仍走批量快速路�
 - `AdvVector` 类问题的诊断抓手：把「期望 vs 实际」的数字持续打进日志（本例的
   `render metrics` 行就是为此而生，一年后精确破案）
 
+## "silence warnings" 掩盖真 bug：闭包内同名遮蔽让 Quick Connect 死了四个月
+
+### 问题
+快速连接对话框点 Connect / 回车均无反应，四个月无人发现（2026-08-31 引入 → 2026-12-31 才修）。
+
+### 根因
+加回车提交时在对话框闭包内写了 `let mut connect = connect || submit_on_enter;`——**遮蔽**
+外层同名 flag：闭包内 `connect = true` 全部落在内部副本，`win.show()` 返回后外层永远 false。
+编译器的 unused_mut 警告（外层 mut 从未被赋值）本可当场暴露遮蔽，但下一个 commit
+"chore: silence warnings" 选择把 `mut` 删掉——症状消了，病根留着。
+
+### 修复
+去遮蔽：闭包直接 mutable capture 外层 flag（`if submit_on_enter { connect = true; }`），
+配注释防复发（"must assign THESE locals; shadowing silently drops the result"）。
+
+### 关键点
+- **消警告 ≠ 修 bug**：unused_mut / unused variable 警告常常是逻辑错误的症状，先看
+  警告为什么存在，再决定是改代码还是删变量
+- 闭包内 `let mut x = x ...` 是静默遮蔽的经典形态；egui `Window::show` 等回调式 API
+  尤其要检查回调内外同名变量是否同一个绑定
+- 用户实际在用的交互路径（对话框提交）应有无头测试或至少手动回归清单，不能四个月盲区
+
 ## GUI 子系统 release：panic 被完全吞掉 → 必须挂 panic hook + 原生错误框
 
 ### 问题
